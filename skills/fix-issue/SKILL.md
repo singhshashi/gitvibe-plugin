@@ -28,6 +28,20 @@ Then run `git vibe summary draft --help`. Implementation summaries are drafted f
 
 In every failure case, stop and report. Do not fall back to GitHub issues, a TODO file, or any other tracker, and do not guess at issue content.
 
+## Locate the working checkout and the draft plan
+
+After preflight, run `git rev-parse --show-toplevel` to identify the checkout you are working in. Use that checkout for investigation, the plan's base commit, implementation, tests, and git operations.
+
+Resolve the shared tracker root from this checkout:
+
+```sh
+common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
+common_dir=$(cd "$common_dir" && pwd -P)
+tracker_root=$(dirname "$common_dir")
+```
+
+This is the same root GitVibe uses for its database and the GUI's draft plan lookup. For issue `N`, use the absolute path `$tracker_root/.gitvibe/plans/N-plan.md` for every draft plan operation. Keep running commands from the working checkout and pass the absolute file path to commands that read the draft.
+
 ## Templates
 
 - `templates/fix-plan.md` — the required structure for any fix plan, including the `gitvibe-plan` mapping block (GitVibe Plan Compatibility v1) and its rules. Read it before drafting a plan and match its sections exactly.
@@ -43,7 +57,7 @@ To investigate and fix a tracked local issue #N:
    - Use logs generously: check what's already logged around that path, and if the existing logging doesn't confirm the theory, reproduce the issue and add temporary logging/tracing to observe actual behavior rather than guessing from code alone. Keep track of every temporary log line you add — step 8 removes them.
    - If you confirm a plausible root cause, proceed to step 3 with that root cause in hand — the plan's "Current State" section should cite it.
    - If, after this investigation, you find nothing in the code that would cause the reported behavior, say so explicitly. Do not write a plan for an unconfirmed bug. Instead, work with the user to reproduce it: ask for exact repro steps, the environment, and actual error output/logs, and use those to narrow down the cause together before planning a fix.
-3. Investigate the relevant code and produce a plan. The plan **MUST** follow `templates/fix-plan.md` — read that file first and match its sections exactly, omitting sections only where the template permits. Write the plan to the **plan file** `.gitvibe/plans/N-plan.md` (see "The plan file" below) instead of only showing it in the conversation.
+3. Investigate the relevant code and produce a plan. The plan **MUST** follow `templates/fix-plan.md` — read that file first and match its sections exactly, omitting sections only where the template permits. Write the plan to the **plan file** at the absolute path resolved above (see "The plan file" below) instead of only showing it in the conversation.
    - Record the base commit **before** reading any code for coordinates: run `git rev-parse HEAD` in the repository being fixed (not in this plugin's directory) and put the full commit ID in the mapping block's `base_commit`. Never abbreviate it.
    - Take every path and line number from that commit, not from the working tree: read files with `git show <base_commit>:<path>` and count lines with `git show <base_commit>:<path> | awk 'END { print NR }'`. Uncommitted edits — including any temporary logging from step 2 — shift working-tree line numbers, so the working tree is never a source of coordinates.
    - The mapping block in section 4 is the only place paths, operations, and coordinates are written. Do not add tables or lists that repeat them. Every P-item in the prose must be in the block with the same meaning, and the other way round.
@@ -51,7 +65,7 @@ To investigate and fix a tracked local issue #N:
 4. Discuss the plan with the user. Make every change that comes out of the discussion in the plan file — keep the file the single current version of the plan. Run `git vibe plan check` again after every revision.
    - Keep item ids and target ids stable while they describe the same work. Give new targets fresh ids and never reuse the id of a dropped target.
    - **The base stays put.** If `HEAD` moves while the plan is in draft (for example the user commits), keep the original `base_commit`. Only change it if the user asks to rebase the plan; then recheck every target against the new base at once — never mix coordinates from two commits — and show the revised plan to the user before it can be accepted.
-5. Once the user accepts the plan, run `git vibe plan check` one last time, then write the file's contents as a comment on the issue with `git vibe comment N --kind plan`, then delete `.gitvibe/plans/N-plan.md`. From here on `base_commit` is fixed: the review diff always compares it with the implementation, so never move it to hide unrelated changes.
+5. Once the user accepts the plan, run `git vibe plan check` one last time, then write the file's contents as a comment on the issue with `git vibe comment N --kind plan -F "$plan_file"`, using the absolute plan file path, then delete that file after the comment succeeds. From here on `base_commit` is fixed: the review diff always compares it with the implementation, so never move it to hide unrelated changes.
 6. Create an appropriately named git branch, and note the branch you created it from — the merge request in step 9 targets that branch, not the repo's trunk.
 7. Implement the changes, verify the implementation where possible, then ask for manual review and verification. Work one P-item at a time and keep each edit inside the targets that P-item declared.
    - Keep the implementation log as you go: one entry when you start each P-item, and one when new work comes up (see "The implementation log").
@@ -65,7 +79,7 @@ To investigate and fix a tracked local issue #N:
 
 While a plan is in draft, it lives in a file, not in the conversation:
 
-- **Path** — `.gitvibe/plans/<N>-plan.md`, where `<N>` is the git-vibe issue number (e.g. issue 42 → `.gitvibe/plans/42-plan.md`). Use this name exactly. Create the `.gitvibe/plans/` directory if it does not exist.
+- **Path** — `$tracker_root/.gitvibe/plans/<N>-plan.md`, where `<N>` is the git-vibe issue number. Use this name exactly. Create the plans directory under the shared tracker root if it does not exist.
 - **Contents** — the full plan in the `templates/fix-plan.md` format, and nothing else.
 - **Purpose** — other software reads this file to show the plan to the user. Keep it current at all times: apply each revision from the discussion to the file immediately, and do not keep a different version of the plan only in the conversation.
 - **Lifetime** — the file is temporary. It exists from the first draft until the user accepts the plan. After you write the accepted plan to the database with `git vibe comment N --kind plan`, delete the file. Do not commit it.
@@ -74,7 +88,7 @@ If a plan file for the issue already exists when you start, read it first — it
 
 ## Checking the plan
 
-`git vibe plan check <plan-file>` validates the plan's `gitvibe-plan` block against the format rules and against the repository at `base_commit`. Run it from inside the repository being fixed, e.g. `git vibe plan check .gitvibe/plans/N-plan.md`. It reads file contents from git objects, so uncommitted edits don't affect it, and it changes nothing.
+`git vibe plan check <plan-file>` validates the plan's `gitvibe-plan` block against the format rules and against the repository at `base_commit`. Run it from the working checkout as `git vibe plan check "$plan_file"`, with the absolute plan file path. It reads file contents from git objects, so uncommitted edits don't affect it, and it changes nothing.
 
 Run it after writing the first draft (step 3), after every revision (step 4), and just before posting the accepted plan (step 5). Act on its exit status:
 
