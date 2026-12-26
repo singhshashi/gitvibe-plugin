@@ -30,7 +30,7 @@ In every failure case, stop and report. Do not fall back to GitHub issues, a TOD
 
 ## Locate the working checkout and the draft plan
 
-After preflight, run `git rev-parse --show-toplevel` to identify the checkout you are working in. Use that checkout for investigation, the plan's base commit, implementation, tests, and git operations.
+After preflight, run `git rev-parse --show-toplevel` and `git worktree list --porcelain` to identify the current checkout and any checkout already assigned to issue `N`. Use the worktree selected for this run or explicitly assigned to the issue, including one set up manually. If you started in a different checkout and can identify the issue's worktree, run subsequent commands from that worktree. If several worktrees could be the assigned one and the session does not identify which to use, ask the user to choose. Use the selected checkout for git operations, implementation, and tests. Use it for investigation and the plan's base commit as well.
 
 Resolve the shared tracker root from this checkout:
 
@@ -40,7 +40,7 @@ common_dir=$(cd "$common_dir" && pwd -P)
 tracker_root=$(dirname "$common_dir")
 ```
 
-This is the same root GitVibe uses for its database and the GUI's draft plan lookup. For issue `N`, use the absolute path `$tracker_root/.gitvibe/plans/N-plan.md` for every draft plan operation. Keep running commands from the working checkout and pass the absolute file path to commands that read the draft.
+This is the same root GitVibe uses for its database and the GUI's draft plan lookup. For issue `N`, use the absolute path `$tracker_root/.gitvibe/plans/N-plan.md` for every draft plan operation. The implementation log and the summary draft live under the same root, in `$tracker_root/.gitvibe/summaries/` — never in a linked worktree, which can be removed once its work is merged. Keep running commands from the working checkout and pass the absolute file path to commands that read the draft.
 
 ## Templates
 
@@ -66,14 +66,14 @@ To investigate and fix a tracked local issue #N:
    - Keep item ids and target ids stable while they describe the same work. Give new targets fresh ids and never reuse the id of a dropped target.
    - **The base stays put.** If `HEAD` moves while the plan is in draft (for example the user commits), keep the original `base_commit`. Only change it if the user asks to rebase the plan; then recheck every target against the new base at once — never mix coordinates from two commits — and show the revised plan to the user before it can be accepted.
 5. Once the user accepts the plan, run `git vibe plan check` one last time, then write the file's contents as a comment on the issue with `git vibe comment N --kind plan -F "$plan_file"`, using the absolute plan file path, then delete that file after the comment succeeds. From here on `base_commit` is fixed: the review diff always compares it with the implementation, so never move it to hide unrelated changes.
-6. Create an appropriately named git branch, and note the branch you created it from — the merge request in step 9 targets that branch, not the repo's trunk.
+6. Reuse the issue's existing branch in its worktree. For a GitVibe agent run, keep the checked-out `gitvibe/gv<N>-run-<id>` branch and use the run's recorded merge target in step 9. For a manually assigned worktree, keep its issue branch and use the branch it was created from as the merge target. Ask the user to confirm the target if it was not recorded or supplied. Create an issue branch only if the issue has no assigned branch. Record the branch you create it from for step 9.
 7. Implement the changes, verify the implementation where possible, then ask for manual review and verification. Work one P-item at a time and keep each edit inside the targets that P-item declared.
    - Keep the implementation log as you go: one entry when you start each P-item, and one when new work comes up (see "The implementation log").
    - Do not force a correct fix into a range that turned out to be wrong. If the fix needs lines or files the plan did not declare, and the change is still within the agreed task, log it as new work with its `why` and make it. The summary will own it as an S-item.
    - If the change would expand the agreed scope in a material way (new behaviour, new components, unrelated files), stop and discuss it with the user before making it.
    - Never edit the accepted plan or its mapping block to make differences disappear.
 8. Once the changes are ready for review, first remove all temporary logging from step 2 — only the lines you added; leave the user's own uncommitted edits alone. Logging you deliberately keep must be part of a P-item or be logged as new work, with its `why`, so the summary can own it. Then run the sanity checks (syntax, linting, tests) and commit on the branch. Once the implementation is complete, draft, check and post an **implementation summary** with `git vibe summary draft --log` → `git vibe summary check` → `git vibe comment N --kind summary` (see "The implementation summary"). After any later commits on the branch (review fixes, for example), redraft and post a full snapshot the same way.
-9. If asked to open a merge request, run `git vibe merge open --source <branch> --target <base from step 6> --issue N`. Do not take the target from the session's "Main branch" hint — that names the repo's trunk, which is often not the branch the work forked from. Confirm with `git merge-base` if the base wasn't recorded.
+9. If asked to open a merge request, open it from the working checkout. For a GitVibe run checkout, run `git vibe merge open --issue N`. GitVibe takes the source from the checked-out branch and the target from the run's record, and prints `Target: <branch> (recorded by agent run <id>).` If the CLI prompts for a target instead, stop and report that it could not use the run's recorded target. For other checkouts, run `git vibe merge open --source <issue branch> --target <target from step 6> --issue N`.
 
 ## The plan file
 
@@ -100,7 +100,7 @@ Never skip the check or validate the block by hand instead.
 
 ## The implementation log
 
-While implementing, record what each change is *for* in `.gitvibe/summaries/N-log.jsonl` (create the directory if needed). You know whether an edit is planned or new work when you make it; reconstructing that from the diff later, after context compaction or in another session, is guesswork. The log is your working file: never post it, never commit it. It holds intent only, so put no line numbers in it.
+While implementing, record what each change is *for* in `$tracker_root/.gitvibe/summaries/N-log.jsonl` (create the directory under the shared tracker root if needed; see "Locate the working checkout and the draft plan"). You know whether an edit is planned or new work when you make it; reconstructing that from the diff later, after context compaction or in another session, is guesswork. The log is your working file: never post it, never commit it. It holds intent only, so put no line numbers in it.
 
 Write **at boundaries, not after every edit**: one entry when you start each P-item (or target), and one when work comes up that the plan did not anticipate. Five edits for P2 are one entry. Keep each entry to about 50 tokens. Append one JSON object per line; never overwrite the file.
 
@@ -123,7 +123,7 @@ The log lives as long as the merge request, not the session. Later sessions, suc
 
 The summary is a separate comment (`git vibe comment N --kind summary`), written once the implementation is committed. Its `gitvibe-summary` block gives every change the plan does not own an owner that says why it exists, and says what became of accepted targets that were not implemented as declared. GitVibe reads only the block. Never work out its coordinates by hand: they are base-side and come from `git vibe summary draft`.
 
-1. **Draft.** After the final commit, run `git vibe summary draft N --log .gitvibe/summaries/N-log.jsonl > .gitvibe/summaries/N-summary.md` (the draft is for `HEAD`). stdout is exactly the document to post. stderr has the notes: what was carried forward or left out, relocation hints, the log entries beside the open changes, and warnings. Read them all. If it exits 2, stderr says why:
+1. **Draft.** After the final commit, run `git vibe summary draft N --log "$tracker_root/.gitvibe/summaries/N-log.jsonl" > "$tracker_root/.gitvibe/summaries/N-summary.md"` (the draft is for `HEAD` of the checkout you run it in, so run it from the working checkout). stdout is exactly the document to post. stderr has the notes: what was carried forward or left out, relocation hints, the log entries beside the open changes, and warnings. Read them all. If it exits 2, stderr says why:
    - **The log has an invalid line** — nothing was drafted. Correct the line it names and draft again. Never drop the entry.
    - **The log does not exist** — nothing was drafted. Do not make one up after the fact. Tell the user, and ask whether to draft without `--log`.
    - **Evidence is missing** (for example, the plan base is not in this repository) — it printed a prose template with no block. Tell the user the reason and continue with the prose.
@@ -145,11 +145,11 @@ The summary is a separate comment (`git vibe comment N --kind summary`), written
    - Claim the whole of each run. Never invent targets for changes the draft did not list, and never change `plan_base_commit`, `implementation_commit` or any coordinates.
    - If the plan has no identifiable items, the draft has no `for` and no `plan_targets` entries. Do not add any.
    - Replace the prose placeholder with a readable summary. Explain in prose any change the notes say no target can claim. If `items` and `plan_targets` are both empty, say explicitly that the implementation matches the plan. A table, if you include one, is derived from the block.
-3. **Check.** Run `git vibe summary check .gitvibe/summaries/N-summary.md --issue N`, and act on its exit status:
+3. **Check.** Run `git vibe summary check "$tracker_root/.gitvibe/summaries/N-summary.md" --issue N`, and act on its exit status:
    - **0** — continue.
    - **1** — the summary has mistakes its author can fix, including any change it leaves unexplained, any drop it does not disclose and any target that claims no change. Fix the summary and check again. Never post a summary that exits 1.
    - **2** — the check could not complete. Continue, but tell the user why, and do not claim the summary was verified.
-4. **Post.** Run `git vibe comment N --kind summary -F .gitvibe/summaries/N-summary.md`, then delete that file (keep the log). Post also on exit 2 and when there are warnings, including when the plan is not compatible.
+4. **Post.** Run `git vibe comment N --kind summary -F "$tracker_root/.gitvibe/summaries/N-summary.md"`, then delete that file (keep the log). Post also on exit 2 and when there are warnings, including when the plan is not compatible.
 5. **Report.** Report every remaining warning from the check to the user, with the reason you left each one.
 
 Do not change the implementation or the accepted plan to silence a diagnostic. The one exception is removing a change you did not intend; commit that, then draft again.
