@@ -87,6 +87,7 @@ belong to another item (P4.1)._
 {
   "version": 1,
   "base_commit": "0123456789abcdef0123456789abcdef01234567",
+  "base_branch": "refs/heads/main",
   "items": [
     {
       "id": "P1",
@@ -176,6 +177,16 @@ belong to another item (P4.1)._
   run in the **target repository** when planning starts. Never abbreviate it. Every
   path and coordinate in the block refers to the files at this commit, and the base
   stays fixed once the plan is accepted.
+- **`base_branch`** — the original local branch as a full `refs/heads/…` ref, when known.
+  For a GitVibe run worktree, use the run's recorded target branch when it is
+  available in the run context and the plan base is the run's start commit.
+  For a manually assigned issue worktree, use the original branch if it was
+  recorded or supplied and is the branch the plan was based on. When planning
+  directly on the branch the plan is for, use `git symbolic-ref --quiet HEAD`.
+  Omit the field if the original branch is unknown. A generated worktree branch
+  or a branch that happens to share the commit does not establish provenance.
+  Preserve the ref when revising the draft or updating it to a newer commit on
+  the same branch.
 - **Items** — `items` is a non-empty array in display order. Each item has an `id`
   matching `P1`, `P2`, … (no leading zeros; gaps allowed), a non-blank
   `description`, and at least one target.

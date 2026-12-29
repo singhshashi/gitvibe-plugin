@@ -59,12 +59,13 @@ The plan **MUST** follow `../fix-issue/templates/fix-plan.md` (the fix-issue ski
    - If you find nothing that would cause the reported behavior, say so explicitly. Do not write a plan for an unconfirmed bug. Work with the user to reproduce it — ask for exact repro steps, the environment, and actual error output/logs.
 4. Draft the plan into `$plan_file` (create the plans directory under the shared tracker root if needed):
    - Record the base commit **before** reading any code for coordinates: run `git rev-parse HEAD` in the repository being planned and put the full commit ID in the mapping block's `base_commit`. Never abbreviate it.
+   - Record the original branch in the mapping block's `base_branch` when the shared template's branch rules identify it. Capture it alongside the base commit.
    - Take every path and line number from that commit, not from the working tree: read files with `git show <base_commit>:<path>` and count lines with `git show <base_commit>:<path> | awk 'END { print NR }'`.
    - The mapping block in section 4 is the only place paths, operations, and coordinates are written. Every P-item in the prose must be in the block with the same meaning, and the other way round.
    - Run `git vibe plan check` (see "Checking the plan") and fix every error before showing the plan to the user.
 5. Discuss the plan with the user. Apply every change from the discussion to the plan file immediately — the file is the single current version of the plan. Run `git vibe plan check` after every revision.
    - Keep item ids and target ids stable while they describe the same work. Give new targets fresh ids and never reuse the id of a dropped target.
-   - **The base stays put.** If `HEAD` moves while the plan is in draft, keep the original `base_commit`. Only change it if the user asks to rebase the plan; then recheck every target against the new base at once — never mix coordinates from two commits.
+   - **The base stays put.** If `HEAD` moves while the plan is in draft, keep the original `base_commit` and any recorded `base_branch`. Only change the commit if the user asks to rebase the plan; then recheck every target against the new base at once — never mix coordinates from two commits.
 6. When the user is satisfied, run `git vibe plan check` one last time and stop. Tell the user the plan is at `$plan_file` (the absolute path) and that `implement-plan N` will implement it. Do not start implementing, even if the user's acceptance sounds like a go-ahead — if they ask to implement, tell them to invoke the `implement-plan` skill.
 
 ## The plan file
