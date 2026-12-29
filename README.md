@@ -1,6 +1,6 @@
 # gitvibe — Claude Code & OpenAI Codex plugin
 
-A plugin for the **git-vibe** local issue tracker. It bundles a set of skills, each named for its task; **`fix-issue`** — an investigate → plan → fix workflow with a required `fix-plan` template — and **`plan`**, which only drafts and refines that plan in `.gitvibe/plans/<N>-plan.md` and never implements it — and **`implement-plan`**, which takes that draft as the accepted plan, implements it, and opens a git-vibe merge request without waiting to be asked. Each skill carries its entire workflow, so every agent invokes the skill directly; there is no separate command wrapper.
+A plugin for the **git-vibe** local issue tracker. It bundles a set of skills, each named for its task; **`fix-issue`** — an investigate → plan → fix workflow with a required `fix-plan` template — and **`plan`**, which only drafts and refines that plan in `.gitvibe/plans/<N>-plan.md` and never implements it — and **`implement-plan`**, which takes that draft as the accepted plan, implements it, and opens a git-vibe merge request without waiting to be asked. **`rebase-plan`** moves a draft plan to the current tip of its base branch without planning the issue again. Each skill carries its entire workflow, so every agent invokes the skill directly; there is no separate command wrapper.
 
 This repository is both the plugin and its marketplace. **Both agents use the exact same skill implementation** — e.g. `skills/fix-issue/SKILL.md` and `skills/fix-issue/templates/fix-plan.md`. There is no duplicated copy for Codex: there is **one** marketplace manifest (`.claude-plugin/marketplace.json` + `.claude-plugin/plugin.json`), and both Claude Code and Codex install from it. Harness-specific metadata lives next to each skill in `skills/<skill>/agents/` so it travels with the skill, which is how more agents will be added.
 
@@ -22,7 +22,8 @@ Invoke the skill either way:
 - **By name:** `/gitvibe:fix-issue 47` — `<plugin>:<skill>`; the text after it (`47`) is your request.
 - **By natural language:** `fix local issue 47` — the skill's `description` triggers it automatically.
 - **Plan only:** `/gitvibe:plan 47` (or `plan local issue 47`) — writes and refines `.gitvibe/plans/47-plan.md` without touching code. Run `/gitvibe:implement-plan 47` afterwards to implement it.
-- **Implement a draft plan:** `/gitvibe:implement-plan 47` — requires `.gitvibe/plans/47-plan.md` (stops and suggests `plan` if there is none), posts it as the accepted plan, implements it on a branch, writes the summary, and opens the merge request.
+- **Rebase a draft plan:** `/gitvibe:rebase-plan 47` — use when the base branch has moved since the plan was drafted. Updates the base commit, paths, and line numbers in `.gitvibe/plans/47-plan.md`, and asks about anything the new commits conflict with. It does not move the issue's git branch.
+- **Implement a draft plan:** `/gitvibe:implement-plan 47` — requires `.gitvibe/plans/47-plan.md` (stops and suggests `plan` if there is none) and a branch that contains the plan's base commit, posts it as the accepted plan, implements it on a branch, writes the summary, and opens the merge request.
 
 ### Update
 
@@ -59,6 +60,7 @@ Invoke a skill by name with the `$` prefix:
 ```text
 $fix-issue Fix issue #47.
 $plan Plan issue #47.
+$rebase-plan Rebase the plan for issue #47.
 $implement-plan Implement the plan for issue #47.
 ```
 
@@ -91,6 +93,10 @@ skills/
     templates/
       fix-plan.md    # required plan structure (also used by plan/)
   plan/              # planning-only skill; writes .gitvibe/plans/<N>-plan.md
+    SKILL.md
+    agents/
+      openai.yaml
+  rebase-plan/       # moves a draft plan to a newer base commit
     SKILL.md
     agents/
       openai.yaml

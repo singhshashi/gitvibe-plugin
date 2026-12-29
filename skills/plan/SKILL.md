@@ -65,7 +65,7 @@ The plan **MUST** follow `../fix-issue/templates/fix-plan.md` (the fix-issue ski
    - Run `git vibe plan check` (see "Checking the plan") and fix every error before showing the plan to the user.
 5. Discuss the plan with the user. Apply every change from the discussion to the plan file immediately — the file is the single current version of the plan. Run `git vibe plan check` after every revision.
    - Keep item ids and target ids stable while they describe the same work. Give new targets fresh ids and never reuse the id of a dropped target.
-   - **The base stays put.** If `HEAD` moves while the plan is in draft, keep the original `base_commit` and any recorded `base_branch`. Only change the commit if the user asks to rebase the plan; then recheck every target against the new base at once — never mix coordinates from two commits.
+   - **The base stays put.** If `HEAD` moves while the plan is in draft, keep the original `base_commit` and any recorded `base_branch`. If the user asks to rebase the plan, use the `rebase-plan` skill; do not change the base here.
 6. When the user is satisfied, run `git vibe plan check` one last time and stop. Tell the user the plan is at `$plan_file` (the absolute path) and that `implement-plan N` will implement it. Do not start implementing, even if the user's acceptance sounds like a go-ahead — if they ask to implement, tell them to invoke the `implement-plan` skill.
 
 ## The plan file
